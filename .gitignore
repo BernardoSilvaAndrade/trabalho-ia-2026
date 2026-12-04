@@ -1,0 +1,10 @@
+.venv/
+__pycache__/
+.pytest_cache/
+.ipynb_checkpoints/
+
+# Enunciado do professor: fica so na maquina local
+docs/*.pdf
+
+# Apague esta linha se a licenca no Kaggle permitir redistribuir a base
+data/raw/*.csv
