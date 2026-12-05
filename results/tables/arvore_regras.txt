@@ -1,0 +1,25 @@
+|--- rainfall <= 30.2
+|   |--- class: muskmelon
+|--- rainfall >  30.2
+|   |--- humidity <= 28.0
+|   |   |--- K <= 50.0
+|   |   |   |--- class: kidneybeans
+|   |   |--- K >  50.0
+|   |   |   |--- class: chickpea
+|   |--- humidity >  28.0
+|   |   |--- P <= 107.5
+|   |   |   |--- humidity <= 70.6
+|   |   |   |   |--- N <= 59.5
+|   |   |   |   |   |--- truncated branch of depth 8
+|   |   |   |   |--- N >  59.5
+|   |   |   |   |   |--- truncated branch of depth 2
+|   |   |   |--- humidity >  70.6
+|   |   |   |   |--- P <= 32.5
+|   |   |   |   |   |--- truncated branch of depth 4
+|   |   |   |   |--- P >  32.5
+|   |   |   |   |   |--- truncated branch of depth 13
+|   |   |--- P >  107.5
+|   |   |   |--- rainfall <= 87.5
+|   |   |   |   |--- class: grapes
+|   |   |   |--- rainfall >  87.5
+|   |   |   |   |--- class: apple
