@@ -1,0 +1,746 @@
+% Relatorio do Trabalho 2 de IA. Compilar dentro de reports/:
+%   latexmk -pdf relatorio.tex
+% As figuras sao lidas de ../results/figures (geradas pelos comandos do README).
+\documentclass[11pt,a4paper]{article}
+
+\usepackage[T1]{fontenc}
+\usepackage[utf8]{inputenc}
+\usepackage[brazil]{babel}
+\usepackage{lmodern}
+\usepackage{microtype}
+\usepackage[a4paper,top=2.3cm,bottom=2.3cm,left=2.4cm,right=2.4cm]{geometry}
+\usepackage{amsmath,amssymb}
+\usepackage{icomma}
+\usepackage{graphicx}
+\usepackage{booktabs}
+\usepackage{tabularx}
+\usepackage{multirow}
+\usepackage{float}
+\usepackage[font=small,labelfont=bf,skip=4pt]{caption}
+\usepackage{subcaption}
+\usepackage{enumitem}
+\usepackage{xcolor}
+\usepackage{fancyhdr}
+\usepackage{titlesec}
+\usepackage[hidelinks]{hyperref}
+
+\graphicspath{{../results/figures/}}
+\definecolor{destaque}{RGB}{0,70,140}
+\hypersetup{colorlinks=true,linkcolor=destaque,citecolor=destaque,urlcolor=destaque}
+
+\titleformat{\section}{\large\bfseries\color{destaque}}{\thesection}{0.6em}{}
+\titleformat{\subsection}{\normalsize\bfseries}{\thesubsection}{0.5em}{}
+\titlespacing*{\section}{0pt}{1.1em}{0.5em}
+\titlespacing*{\subsection}{0pt}{0.8em}{0.3em}
+\setlist{nosep,leftmargin=1.4em}
+\setlength{\parskip}{0.35em}
+\setlength{\parindent}{0pt}
+\renewcommand{\arraystretch}{1.12}
+
+\pagestyle{fancy}
+\fancyhf{}
+\fancyhead[L]{\small Trabalho 2 de Inteligência Artificial}
+\fancyhead[R]{\small CEFET-MG, 2026/2}
+\fancyfoot[C]{\small \thepage}
+\renewcommand{\headrulewidth}{0.4pt}
+
+\newcommand{\repo}{\url{https://github.com/BernardoSilvaAndrade/trabalho-ia-2026}}
+\newcommand{\arq}[1]{\texttt{\small #1}}
+
+\begin{document}
+
+% ---------------------------------------------------------------- titulo
+\thispagestyle{plain}
+\begin{center}
+  {\small CEFET-MG, Campus Divinópolis -- Departamento de Computação\\
+  Engenharia de Computação -- Inteligência Artificial -- Prof.\ Tiago Alves de Oliveira}\\[1.2em]
+  {\LARGE\bfseries\color{destaque} Aprendizado de Máquina e Computação Natural}\\[0.4em]
+  {\large Trabalho 2 -- Relatório técnico}\\[1em]
+  {\normalsize Bernardo Silva Andrade \quad Luiz Fernando dos Santos Queiroz}\\[0.3em]
+  {\small Repositório (versão entregue: tag \texttt{v1.0-submissao}): \repo}
+\end{center}
+\vspace{0.4em}
+
+\begin{center}
+\begin{minipage}{0.9\textwidth}
+\small\textbf{Resumo.} Na Parte~1, comparamos Árvore de Decisão, KNN, SVM, Random Forest e AdaBoost na
+classificação de 22 culturas agrícolas a partir de sete medidas de solo e clima. Usamos um protocolo comum,
+sem vazamento de dados. O Random Forest teve o maior F1 macro na validação cruzada (0,994), e os ensembles
+superaram a árvore única. Na Parte~2, resolvemos o problema~11 da lista oficial, a otimização de C, gamma e
+kernel de um SVM, com implementações próprias de AG, PSO e CLONALG, usando o mesmo avaliador, as mesmas
+instâncias e um orçamento de 200 avaliações. Na instância mais difícil, AG e PSO superaram a busca aleatória
+com significância estatística, e o CLONALG não.
+\end{minipage}
+\end{center}
+
+% ---------------------------------------------------------------- 1
+\section{Introdução}
+
+O trabalho tem duas investigações independentes. A primeira (Parte~1) compara cinco classificadores
+supervisionados, dois deles ensembles, numa base real do Kaggle. A segunda (Parte~2) formula um problema
+de otimização da lista oficial e o resolve com três meta-heurísticas implementadas pelo grupo: um
+Algoritmo Genético (AG), um método de enxame (PSO) e um sistema imunológico artificial (CLONALG). Os três
+são comparados com protocolo experimental comum.
+
+O código, os dados e as instruções de reprodução estão no repositório. Todas as tabelas e figuras deste
+relatório são geradas pelos comandos da Seção~\ref{sec:reproducao}. Divisão do trabalho: Bernardo fez a EDA,
+os cinco modelos, o CLONALG e o texto da Parte~1. Luiz Fernando fez a formulação, o AG, o PSO e o script de
+experimentos. Bernardo também executou a rodada final de experimentos e montou este relatório.
+
+% ---------------------------------------------------------------- 2
+\section{Parte 1: aprendizado supervisionado}
+
+\subsection{Base de dados e justificativa}
+
+Usamos o \emph{Crop Recommendation Dataset}~\cite{ingle2020}, publicado no Kaggle por Atharva Ingle
+(versão~1, 2020, licença Apache~2.0). Cada linha descreve as condições de um local e a cultura recomendada
+para ele. São 2200 amostras e sete atributos numéricos: nitrogênio (N), fósforo (P) e potássio (K) do solo,
+temperatura (°C), umidade relativa (\%), pH do solo e chuva (mm). O alvo \texttt{label} tem 22 culturas
+(arroz, milho, café, maçã etc.), o que torna a tarefa uma \textbf{classificação multiclasse}.
+
+Escolhemos a base por três motivos: o domínio é concreto (agricultura de precisão), todos os atributos têm
+significado físico e há classes suficientes para diferenciar os cinco modelos. A principal limitação é a
+origem dos dados. Segundo o autor, a base foi construída ``aumentando'' dados públicos indianos de chuva,
+clima e fertilizantes. Ela não é, portanto, uma coleta direta em campo.
+
+\subsection{Análise exploratória}
+
+A análise completa está em \arq{notebooks/eda.ipynb}, e as figuras estão no Apêndice~\ref{ap:eda}.
+\begin{itemize}
+  \item \textbf{Qualidade:} não há valores ausentes, linhas duplicadas nem vetores de atributos repetidos
+    com rótulos diferentes. Nenhum registro foi removido ou imputado.
+  \item \textbf{Alvo:} as 22 classes têm exatamente 100 amostras cada. Sem desbalanceamento, a acurácia
+    não é enganada por uma classe majoritária e coincide com a revocação macro. Mesmo assim, o F1 macro é
+    a métrica principal, porque revela se alguma cultura específica é mal classificada. Um equilíbrio tão
+    exato também confirma que a base foi montada.
+  \item \textbf{Escalas:} são muito diferentes. A chuva vai de 20 a 300~mm, K de 5 a 205 e o pH de 3,5 a
+    9,9. K e P têm caudas à direita, e a umidade é bimodal.
+  \item \textbf{Valores extremos:} pelo critério de 1,5~IQR há de 30 a 200 extremos por atributo. Todos
+    os 200 extremos de K vêm de maçã e uva, culturas que exigem muito potássio. Como são característica
+    da classe, e não erro, \textbf{foram mantidos}.
+  \item \textbf{Perfil por cultura:} cada cultura ocupa uma faixa estreita (Figura~\ref{fig:eda-boxplots}).
+    O arroz tem a maior chuva, o melão quase não tem chuva, e o grão-de-bico e o feijão-roxo têm umidade
+    abaixo de 25\%. As culturas mais parecidas entre si são as leguminosas (lentilha, feijão-preto e
+    feijão-mungo) e o par juta--arroz.
+  \item \textbf{Correlação:} só P e K são fortemente correlacionados (0,74), por causa de maçã e uva. Com
+    sete atributos pouco redundantes, não fizemos seleção de atributos.
+\end{itemize}
+
+\begin{figure}[tbp]
+  \centering
+  \includegraphics[width=\textwidth]{eda_boxplots.png}
+  \caption{Chuva (mm) e umidade relativa (\%) por cultura, ordenadas pela mediana da chuva. Cada cultura
+  ocupa uma faixa estreita, o que explica as métricas altas dos classificadores.}
+  \label{fig:eda-boxplots}
+\end{figure}
+
+\subsection{Pré-processamento e protocolo de validação}
+
+\begin{enumerate}
+  \item \textbf{Divisão treino/teste} antes de qualquer ajuste: 80/20, estratificada pela cultura, com
+    semente~42. São 1760 amostras de treino e 440 de teste, 20 por classe.
+  \item \textbf{Seleção de hiperparâmetros} com \texttt{GridSearchCV} do scikit-learn~\cite{pedregosa2011} em validação cruzada (VC)
+    estratificada de 5 folds sobre o treino, também com semente~42. O critério de escolha é o F1 macro
+    médio. Os mesmos folds e as mesmas quatro métricas (acurácia, precisão, revocação e F1 macro) valem
+    para os cinco modelos.
+  \item \textbf{Escalonamento dentro de um \texttt{Pipeline}:} em cada fold, o escalonador é ajustado só
+    na parte de treino, o que evita vazamento. No KNN e no SVM, o tipo de escalonamento (nenhum,
+    padronização ou min-max) é um hiperparâmetro da busca. Os modelos de árvore não usam escalonamento,
+    porque divisões por limiar não dependem da escala.
+  \item \textbf{Teste final:} o melhor modelo de cada grade é reajustado em todo o treino e avaliado
+    \textbf{uma única vez} no teste. O teste não participou de nenhuma escolha.
+\end{enumerate}
+
+\subsection{Modelos e hiperparâmetros}
+
+A Tabela~\ref{tab:grades} resume as grades de busca, e a Figura~\ref{fig:hiper} mostra a sensibilidade do
+F1 aos principais hiperparâmetros. As grades completas estão em \arq{results/tables/parte1\_grades.csv}.
+
+\begin{table}[H]
+\centering\small
+\caption{Grades de busca (valores escolhidos pela VC em negrito).}
+\label{tab:grades}
+\begin{tabularx}{\textwidth}{@{}lXr@{}}
+\toprule
+Modelo & Grade & Comb. \\
+\midrule
+Árvore de Decisão & critério \{\textbf{gini}, entropia\}; profundidade \{3, 5, 8, 12, \textbf{sem limite}\}; mín.\ por folha \{\textbf{1}, 5, 10\} & 30 \\
+KNN & escala \{nenhuma, padronização, \textbf{min-max}\}; $k$ \{1, \textbf{3}, 5, 7, 11, 15, 21, 31\}; pesos \{uniforme, \textbf{distância}\} & 48 \\
+SVM & escala \{\textbf{nenhuma}, padronização\}; \textbf{linear} com C \{0,1; 1; \textbf{10}; 100\}; RBF com C \{0,1; 1; 10; 100\} e gamma \{scale; 0,01; 0,1; 1\} & 40 \\
+Random Forest & árvores \{25, 50, 100, \textbf{300}\}; profundidade \{3, 6, \textbf{sem limite}\}; atributos por divisão \{$\boldsymbol{\sqrt{7}}$, todos\} & 24 \\
+AdaBoost & profundidade da base \{1, \textbf{3}\}; estimadores \{25, 50, 100, \textbf{200}\}; taxa \{0,1; 0,5; \textbf{1,0}\} & 24 \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\textbf{Árvore de Decisão.} A árvore escolhida não tem limite de profundidade e chega a 17 níveis e 38 folhas.
+Com profundidade~3 ela tem no máximo 8 folhas para 22 classes, e o F1 cai para 0,17. As primeiras regras são
+interpretáveis (Apêndice~\ref{ap:parte1}):
+\begin{itemize}
+  \item chuva $\le 30{,}2$~mm isola todo o melão;
+  \item depois, umidade $\le 28\%$ isola grão-de-bico e feijão-roxo, que se separam por K $\le 50$;
+  \item P $> 107{,}5$ isola maçã e uva, que se separam por chuva $\le 87{,}5$~mm.
+\end{itemize}
+Os atributos mais importantes (redução de impureza) são chuva (0,35), P (0,22) e umidade (0,15). O pH quase não
+é usado (0,01).
+
+\textbf{KNN.} O F1 é máximo com $k=3$ e cai de forma constante para $k$ maiores: com $k=31$, fica entre
+0,91 e 0,95, conforme o escalonamento. Nesse ponto, a vizinhança passa a incluir culturas vizinhas.
+
+\textbf{SVM~\cite{cortes1995}.} O kernel linear é mais simples e o RBF forma fronteiras não lineares. O linear com C = 10 foi o
+melhor (F1 de 0,986). O RBF chega a 0,985, mas só com escalonamento e gamma adequado.
+
+\textbf{Random Forest.} Cada árvore é treinada numa amostra \emph{bootstrap} do treino (\emph{bagging}) e
+sorteia $\sqrt{7}\approx 2$ atributos candidatos em cada divisão~\cite{breiman2001}. As duas fontes de
+aleatoriedade tornam as árvores diferentes entre si, e a votação reduz a variância de árvores profundas. O
+F1 sobe até 100 árvores e estabiliza depois disso. Limitar a profundidade a~3 derruba o F1 para menos de 0,92.
+
+\textbf{AdaBoost.} As árvores base são treinadas \emph{em sequência}~\cite{freund1997}. Depois de cada uma,
+os exemplos que ela errou ganham peso, então a próxima se concentra nos casos difíceis. Na votação, cada
+árvore pesa mais quanto menor for seu erro ponderado (SAMME, para várias classes~\cite{hastie2009}). Com
+tocos (profundidade~1), uma única divisão não separa 22 classes, e o F1 não passa de 0,32. Com profundidade~3,
+chega a 0,989.
+
+\begin{figure}[tbp]
+  \centering
+  \includegraphics[width=0.86\textwidth]{parte1_hiperparametros.png}
+  \caption{F1 macro na VC (média dos 5 folds) em função dos hiperparâmetros de KNN, SVM, Random Forest e
+  AdaBoost. As barras do KNN indicam $\pm 1$ desvio-padrão entre os folds.}
+  \label{fig:hiper}
+\end{figure}
+
+\subsection{Resultados}
+
+A Tabela~\ref{tab:p1} mostra o desempenho dos cinco modelos na VC (só no treino) e no teste (avaliação única).
+As matrizes de confusão de teste estão no Apêndice~\ref{ap:parte1}.
+
+\begin{table}[H]
+\centering\small
+\caption{Parte~1: métricas macro na VC de 5 folds (média $\pm$ desvio) e no conjunto de teste (440 amostras).
+Como as classes são balanceadas, a acurácia é igual à revocação macro.}
+\label{tab:p1}
+\setlength{\tabcolsep}{4pt}
+\begin{tabular}{@{}l cc c cccc c@{}}
+\toprule
+ & \multicolumn{2}{c}{Validação cruzada (treino)} && \multicolumn{4}{c}{Teste} & \\
+\cmidrule{2-3}\cmidrule{5-8}
+Modelo & Acurácia & F1 macro && Acur. & Prec. & Rev. & F1 & Erros \\
+\midrule
+Árvore de Decisão & 0,9852 $\pm$ 0,0068 & 0,9852 $\pm$ 0,0068 && 0,9795 & 0,9806 & 0,9795 & 0,9794 & 9 \\
+KNN               & 0,9813 $\pm$ 0,0050 & 0,9812 $\pm$ 0,0051 && 0,9818 & 0,9823 & 0,9818 & 0,9817 & 8 \\
+SVM               & 0,9858 $\pm$ 0,0040 & 0,9858 $\pm$ 0,0040 && 0,9886 & 0,9896 & 0,9886 & 0,9886 & 5 \\
+Random Forest     & \textbf{0,9938} $\pm$ 0,0055 & \textbf{0,9937} $\pm$ 0,0056 && 0,9932 & 0,9935 & 0,9932 & 0,9932 & 3 \\
+AdaBoost          & 0,9892 $\pm$ 0,0045 & 0,9892 $\pm$ 0,0045 && \textbf{0,9977} & \textbf{0,9978} & \textbf{0,9977} & \textbf{0,9977} & 1 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+Os erros de teste se concentram em culturas parecidas. A árvore troca feijão-preto por lentilha, e lentilha
+por feijão-mungo. O par juta--arroz aparece em quatro dos cinco modelos. O único erro do AdaBoost é um
+feijão-preto classificado como milho.
+
+\subsection{Discussão}
+
+\textbf{(a) Qual modelo teve o melhor desempenho, e segundo qual métrica?} Pelo critério definido antes do
+teste, o F1 macro na VC, o melhor foi o \textbf{Random Forest} (0,9937). No teste, o maior F1 foi do
+\textbf{AdaBoost} (0,9977, 1 erro), à frente do Random Forest (0,9932, 3 erros). Essa diferença de 2 amostras
+em 440 está dentro do desvio entre folds (cerca de 0,005, umas 2 amostras por fold), então não permite eleger
+um vencedor entre os dois. Como as classes são balanceadas, as quatro métricas ordenam os modelos da mesma forma.
+
+\textbf{(b) Random Forest e AdaBoost superaram a árvore individual?} Sim, nesta base e com estas grades. Na
+VC, o Random Forest ficou 0,009 acima da árvore e o AdaBoost 0,004 acima. No teste, os erros caíram de 9 para
+3 e 1. O ganho vem da redução de variância: a árvore sem limite é instável entre folds (desvio de 0,0068).
+O ensemble, porém, \emph{não é superior por si só}. Um AdaBoost de tocos (F1 $\le 0{,}32$) e um Random Forest
+de profundidade~3 (F1 $< 0{,}92$) ficam muito abaixo da árvore única. Os ensembles também custam mais
+(5,7~s e 6,5~s de busca, contra 2,0~s da árvore) e perdem a leitura direta das regras.
+
+\textbf{(c) Como o pré-processamento influenciou KNN e SVM?} A Tabela~\ref{tab:escala} mostra o melhor F1
+de cada modelo por tipo de escalonamento. No \textbf{KNN}, ao contrário do esperado, a padronização foi a pior
+opção, e a diferença cresce com $k$ (com $k=31$: 0,91 contra 0,95 sem escala).
+\begin{itemize}
+  \item \textbf{Sem escalonamento}, a distância é dominada por chuva, K e P, que têm as maiores escalas e
+    estão entre os atributos mais informativos.
+  \item \textbf{A padronização} dá o mesmo peso a pH e temperatura, que são pouco informativos e
+    funcionam como ruído na vizinhança.
+  \item \textbf{O min-max} divide cada atributo pela sua amplitude. pH e temperatura têm amplitude grande
+    em relação ao desvio (8,4 e 6,9 desvios, contra cerca de~4 em N, P, K e umidade), então perdem peso.
+    Por isso o min-max foi o melhor.
+\end{itemize}
+Ou seja, o escalonamento muda quais atributos importam na distância, e deve ser escolhido pela validação.
+
+No \textbf{SVM}, o efeito depende do kernel:
+\begin{itemize}
+  \item \textbf{Linear:} empata com e sem escala no melhor C. Sem escala, porém, o ajuste é cerca de 3 vezes
+    mais lento, e o melhor C muda (com C = 0,1: 0,984 sem escala contra 0,974 com padronização), porque a
+    escala dos atributos altera, na prática, a regularização.
+  \item \textbf{RBF:} sem escala e com gamma = 1, o F1 cai para 0,09--0,11. As distâncias em unidades
+    originais são enormes e o kernel $e^{-\gamma d^2}$ zera para quase todos os pares. A opção
+    \texttt{gamma='scale'} compensa em parte.
+\end{itemize}
+
+\begin{table}[H]
+\centering\small
+\caption{Melhor F1 macro na VC por tipo de escalonamento.}
+\label{tab:escala}
+\begin{tabular}{@{}lccc@{}}
+\toprule
+Modelo & Nenhum & Padronização & Min-max \\
+\midrule
+KNN & 0,9773 & 0,9680 & \textbf{0,9812} \\
+SVM & \textbf{0,9858} & 0,9857 & -- \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\textbf{(d) Que limitações permanecem?}
+\begin{itemize}
+  \item \textbf{Dados:} a base é aumentada a partir de dados agregados de um só país, sem as fontes
+    originais, e tem classes perfeitamente balanceadas. As faixas estreitas por cultura tornam a tarefa
+    mais fácil do que em campo. Sem região nem data, não foi possível validar por grupo ou por período.
+  \item \textbf{Teto de desempenho:} todos os modelos passam de 0,97. As diferenças entre os melhores
+    são da ordem do desvio entre folds, e um teste de 440 amostras tem resolução de 0,23 ponto percentual
+    por erro. Sem VC repetida nem testes estatísticos, a ordem entre SVM, AdaBoost e Random Forest não é
+    conclusiva.
+  \item \textbf{Busca:} as grades são finitas, e escolher entre dezenas de combinações pela mesma VC deixa
+    a média de VC do vencedor levemente otimista. É isso que o teste final mede.
+\end{itemize}
+
+% ---------------------------------------------------------------- 3
+\section{Parte 2: computação natural}
+
+\subsection{Problema escolhido}
+
+Escolhemos o \textbf{problema~11} da lista oficial: \emph{``Otimização de hiperparâmetros de um SVM (C, gamma,
+kernel) via AG''}. O objetivo é maximizar o F1 em validação cruzada, com a representação ``vetor real
+log(C), log(gamma) e código de kernel''. O SVM é treinado na base da Parte~1, reaproveitando a mesma divisão
+treino/teste.
+
+Cada avaliação treina 5 SVMs, uma por fold, então medimos o custo antes de fixar o espaço de busca
+(\arq{scripts/medir\_tempo.py}). O kernel polinomial chegou a 206~s numa avaliação e foi excluído. Com os
+três kernels restantes, uma avaliação leva de 0,1~s a 1,0~s.
+
+\subsection{Formulação}
+
+\textbf{(i) Variáveis e domínio.} $x_1=\log_{10}C\in[-2,3]$, $x_2=\log_{10}\gamma\in[-4,1]$ e
+$x_3\in[0,3)$, com kernel $=\lfloor x_3\rfloor\in\{\text{linear},\text{RBF},\text{sigmoide}\}$. A escala
+logarítmica dá o mesmo peso a cada ordem de grandeza. O kernel linear ignora $\gamma$.
+
+\textbf{(ii) Representação.} O candidato é o vetor real $x=(x_1,x_2,x_3)$. A função \texttt{decode} o converte
+sem ambiguidade em $C=10^{x_1}$, $\gamma=10^{x_2}$ e no kernel de índice $\lfloor x_3\rfloor$. Cada kernel
+ocupa um intervalo de largura~1, então uma amostra uniforme escolhe cada um com probabilidade~1/3.
+
+\textbf{(iii) Objetivo (maximização).} $F1(x)$ é o F1 macro médio na VC estratificada de 5 folds, só no
+treino (1760 amostras, semente~42). O modelo é \texttt{Pipeline(StandardScaler, SVC)}, com o escalonador
+ajustado dentro de cada fold.
+
+\textbf{(iv) Restrição e viabilidade.} Seja $s(x)$ a fração média do treino usada como vetores de suporte nos
+5 folds. Uma solução é \textbf{viável} se $s(x)\le 0{,}50$. Um SVM que usa mais da metade do treino como
+vetores de suporte está praticamente memorizando os dados e é caro de usar. Os três métodos maximizam o mesmo
+fitness penalizado:
+\begin{equation}
+  f(x) = F1(x) - v(x), \qquad v(x)=\max\{0,\ s(x)-0{,}50\}.
+\end{equation}
+O F1, $s(x)$ e a viabilidade são relatados separadamente. Os limites das variáveis são garantidos pelo reparo
+comum \texttt{repair}, que leva cada coordenada ao limite mais próximo (com $x_3\le 3-10^{-9}$). A restrição
+de $s(x)$ não tem reparo direto e é tratada só pela penalização, igual nos três métodos.
+
+\textbf{(v) Instâncias e parada.} Usamos duas instâncias, definidas antes dos experimentos:
+\begin{itemize}
+  \item \textbf{completa:} os 7 atributos;
+  \item \textbf{clima:} temperatura, umidade e chuva. Nos testes preliminares, a completa satura perto de
+    F1~=~0,986, e esta instância deixa o problema mais difícil e discriminante.
+\end{itemize}
+O critério de parada é um orçamento de \textbf{200 avaliações} por execução, contando as da inicialização.
+
+\textbf{Verificação.} Os testes em \arq{tests/test\_problem.py} cobrem:
+\begin{itemize}
+  \item uma solução sabidamente viável (linear, C = 10, F1 $>0{,}95$);
+  \item uma inviável (RBF com C e $\gamma$ mínimos, $s=1$);
+  \item o reparo e a decodificação dos extremos;
+  \item a reprodutibilidade de uma avaliação;
+  \item um avaliador independente, que recalcula F1 e $s(x)$ fold a fold sem usar o avaliador do projeto.
+\end{itemize}
+Os três otimizadores também são testados num problema sintético com ótimo conhecido: orçamento exato, histórico
+que nunca piora, limites e reprodutibilidade pela semente.
+
+\subsection{Algoritmo Genético}
+
+O cromossomo é o próprio vetor $x$. A população inicial tem 20 indivíduos uniformes.
+\begin{itemize}
+  \item \textbf{Seleção:} torneio de~3. A pressão é moderada e não depende da escala do fitness, que pode
+    ser negativo.
+  \item \textbf{Cruzamento} (prob.\ 0,9): BLX-$\alpha$~\cite{eshelman1993} com $\alpha=0{,}5$ em $x_1$ e $x_2$,
+    o que permite explorar além dos pais. O kernel é herdado inteiro de um dos pais, porque a ``média'' entre
+    linear e sigmoide não é um RBF.
+  \item \textbf{Mutação:} gaussiana por gene contínuo (prob.\ 0,3, desvio de 10\% da amplitude, ou 0,5 década)
+    e troca de kernel (prob.\ 0,15).
+  \item \textbf{Substituição:} geracional com elitismo de~2 (os 2 melhores passam sem reavaliação).
+\end{itemize}
+São 20 avaliações iniciais e 18 por geração, ou seja, exatamente 10 gerações. Com 200 avaliações, uma população
+de 20 equilibra diversidade inicial e número de gerações. A troca de kernel é mais rara porque muda o modelo
+de forma drástica.
+
+\subsection{Enxame: PSO}
+
+Escolhemos PSO~\cite{kennedy1995} em vez de ACO porque o problema tem duas variáveis contínuas e uma categórica
+de 3 valores, sem sequência a construir. É também a adaptação proposta na lista (``PSO misto com discretização
+do kernel'').
+\begin{itemize}
+  \item \textbf{Enxame:} 20 partículas com posição $x\in\mathbb{R}^3$ e velocidade $v$.
+  \item \textbf{Atualização:} $v\leftarrow wv+c_1r_1(p_{best}-x)+c_2r_2(g_{best}-x)$, com $c_1=c_2=1{,}5$,
+    $|v|$ limitada a 20\% da amplitude e $x\leftarrow\texttt{repair}(x+v)$. O melhor global usa topologia
+    completa.
+  \item \textbf{Inércia:} $w$ cai linearmente de 0,9 a 0,4~\cite{shi1998}: o enxame começa explorando e
+    termina refinando.
+  \item \textbf{Limites:} quando uma coordenada bate no limite, a velocidade dela é zerada.
+\end{itemize}
+
+\textbf{Adaptação da variável discreta.} $x_3$ é contínua durante o voo e só é discretizada na avaliação, por
+$\lfloor x_3\rfloor$:
+\begin{itemize}
+  \item o reparo mantém $x_3\in[0,3)$, então toda posição decodifica num kernel válido;
+  \item a velocidade em $x_3$ representa a atração pelo kernel do $p_{best}$ e do $g_{best}$;
+  \item limitação reconhecida: a ordem linear $<$ RBF $<$ sigmoide é artificial, e ir de linear para
+    sigmoide passa pelo RBF. Com 3 kernels e o RBF (o melhor) no meio, o efeito é pequeno;
+  \item a restrição de $s(x)$ fica com a penalização comum.
+\end{itemize}
+Com 20 partículas, o orçamento dá 10 iterações, contando a inicial.
+
+\subsection{Sistema imunológico: CLONALG}
+
+Implementamos a versão de otimização do CLONALG~\cite{castro2002}. O anticorpo é o vetor $x$, com $x_3$ mantido
+no centro do intervalo do kernel (0,5, 1,5 ou 2,5). A afinidade é o fitness $f$, convertido na posição no
+ranking da população e escalado para $a\in[0,1]$. Essa transformação é monótona: o resultado é relatado na
+escala original. A cada geração:
+\begin{enumerate}
+  \item seleciona os 5 melhores dos $N=10$ anticorpos;
+  \item o anticorpo de posição $i$ gera $\mathrm{round}(\beta N/i)$ clones, com $\beta=1$: são 10, 5, 3, 2 e
+    2 clones, ou 22 por geração;
+  \item cada clone sofre hipermutação com taxa $\alpha=e^{-\rho a}$ e $\rho=2$:
+    \begin{itemize}
+      \item passo gaussiano em $x_1$ e $x_2$ com desvio $0{,}25\,\alpha$ da amplitude (0,17 década para o
+        melhor anticorpo e 1,25 para o pior);
+      \item com probabilidade $0{,}5\,\alpha$, troca de kernel com novo sorteio de $x_2$;
+    \end{itemize}
+  \item o reparo comum mantém os clones nos limites;
+  \item a nova população são os 10 melhores entre pais e clones (o que funciona como elitismo);
+  \item os 2 piores são trocados por anticorpos aleatórios.
+\end{enumerate}
+São 10 avaliações iniciais e 24 por geração, ou 7 gerações e parte da oitava. A restrição de $s(x)$ fica com a
+penalização comum.
+
+Os parâmetros foram calibrados na instância clima com as sementes 101 a 120, diferentes das oficiais
+(Apêndice~\ref{ap:clonalg}). Isso trouxe duas mudanças em relação à primeira versão:
+\begin{itemize}
+  \item \textbf{afinidade por ranking em vez de mín--máx:} com mín--máx, um único anticorpo muito
+    penalizado fazia os demais parecerem ótimos, e todos recebiam mutações mínimas;
+  \item \textbf{novo $\gamma$ ao trocar de kernel:} o $\gamma$ de um anticorpo linear nunca passa por
+    seleção, e herdá-lo prendia a busca no kernel linear (F1 de 0,83 em 2 de 20 sementes).
+\end{itemize}
+
+% ---------------------------------------------------------------- 4
+\section{Experimentos}
+
+\subsection{Ambiente e protocolo}
+
+\begin{itemize}
+  \item \textbf{Hardware e software:} AMD Ryzen~5 5600GT (6 núcleos, 12 threads), 16~GB de RAM, Linux,
+    Python~3.12.3, NumPy~2.5.5, SciPy~1.18.1, scikit-learn~1.9.1 (\arq{results/ambiente.txt}).
+  \item \textbf{Execuções:} 10 independentes por método e instância, com sementes 1 a 10 (as mesmas para
+    todos), 200 avaliações cada. Referência: busca aleatória uniforme com o mesmo orçamento~\cite{bergstra2012}.
+  \item \textbf{Paralelismo:} 8 execuções ao mesmo tempo; cada execução é sequencial.
+  \item \textbf{Números aleatórios comuns:} AG, PSO e busca aleatória sorteiam a população inicial com o
+    mesmo gerador, então suas 20 primeiras avaliações são idênticas.
+  \item \textbf{Teste:} o F1 no teste da melhor solução de cada execução é calculado só depois da otimização.
+\end{itemize}
+
+\subsection{Resultados}
+
+A Tabela~\ref{tab:p2} resume o fitness final de cada método. Todas as 80 soluções finais foram viáveis, então
+nelas o fitness é igual ao F1 da VC. A comparação estatística usou o teste de Mann-Whitney bilateral entre
+cada par de métodos~\cite{mann1947}, com correção de Holm para 6 comparações~\cite{holm1979}:
+\begin{itemize}
+  \item \textbf{completa:} nenhuma diferença é significativa (p de Holm $\ge 0{,}99$);
+  \item \textbf{clima:} AG e PSO superam a busca aleatória (p de Holm = 0,014 e 0,013). O CLONALG não se
+    distingue dela (p = 0,28). Entre os três métodos, nenhuma diferença é significativa a 5\%; a menor é
+    PSO $\times$ CLONALG (p = 0,056).
+\end{itemize}
+
+\begin{table}[H]
+\centering\small
+\caption{Parte~2: fitness final ($F1-v$) em 10 execuções de 200 avaliações. O tempo é a média por execução,
+com 8 execuções em paralelo. O F1 no teste é medido depois da otimização.}
+\label{tab:p2}
+\setlength{\tabcolsep}{3.5pt}
+\begin{tabular}{@{}llccccccc@{}}
+\toprule
+Inst. & Método & Melhor & Média $\pm$ DP & Mediana & Pior & Viáveis & Tempo (s) & F1 teste \\
+\midrule
+\multirow{4}{*}{completa}
+ & Busca aleatória & 0,9868 & 0,9863 $\pm$ 0,0004 & 0,9863 & 0,9857 & 10/10 & 67,1 & 0,9897 \\
+ & AG              & 0,9868 & 0,9865 $\pm$ 0,0003 & 0,9863 & 0,9863 & 10/10 & 38,9 & 0,9886 \\
+ & PSO             & 0,9868 & 0,9864 $\pm$ 0,0002 & 0,9863 & 0,9863 & 10/10 & 37,8 & 0,9888 \\
+ & CLONALG         & 0,9868 & 0,9863 $\pm$ 0,0003 & 0,9863 & 0,9857 & 10/10 & 34,9 & 0,9886 \\
+\midrule
+\multirow{4}{*}{clima}
+ & Busca aleatória & 0,9078 & 0,9036 $\pm$ 0,0029 & 0,9048 & 0,8998 & 10/10 & 76,9 & 0,9123 \\
+ & AG              & 0,9084 & 0,9067 $\pm$ 0,0008 & 0,9065 & 0,9059 & 10/10 & 57,3 & 0,9126 \\
+ & PSO             & 0,9084 & \textbf{0,9073} $\pm$ 0,0009 & \textbf{0,9073} & 0,9050 & 10/10 & 46,7 & 0,9132 \\
+ & CLONALG         & 0,9084 & 0,9053 $\pm$ 0,0019 & 0,9050 & 0,9033 & 10/10 & 50,1 & 0,9100 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsection{Convergência}
+
+A Figura~\ref{fig:conv} mostra a convergência na instância clima; a da completa está no
+Apêndice~\ref{ap:parte2}.
+\begin{itemize}
+  \item \textbf{PSO:} é o mais rápido. Já na segunda iteração as partículas são atraídas para a região do
+    melhor global, e com 50 avaliações ele tem 0,9036, contra 0,9005 da busca aleatória.
+  \item \textbf{AG:} fica abaixo da busca aleatória até cerca de 55 avaliações, enquanto as primeiras
+    gerações recombinam pais ruins. Depois disso o BLX-$\alpha$ encontra a faixa boa de C e $\gamma$, e o
+    AG chega a 0,9057 com 100 avaliações.
+  \item \textbf{CLONALG:} começa pior, com 10 anticorpos iniciais contra 20, e alcança a busca aleatória
+    perto de 70 avaliações.
+  \item \textbf{Busca aleatória:} quase para de melhorar depois de 75 avaliações.
+  \item \textbf{Instância completa:} todas as curvas passam de 0,985 em 50 avaliações.
+\end{itemize}
+
+\begin{figure}[tbp]
+  \centering
+  \includegraphics[width=\textwidth]{convergencia_clima.png}
+  \caption{Instância clima: melhor fitness até cada avaliação (média das 10 sementes $\pm$ 1 desvio-padrão).
+  À direita, detalhe a partir da avaliação 20.}
+  \label{fig:conv}
+\end{figure}
+
+\subsection{Viabilidade, variabilidade e esforço computacional}
+
+\textbf{Viabilidade.} A restrição elimina boa parte do espaço: na clima, 10 dos 12 cantos do espaço de busca
+são inviáveis, com 58\% a 100\% do treino como vetores de suporte. Mas ela não é ativa no ótimo. As melhores
+soluções da clima são RBF com C de 129 a 1000 e $\gamma$ de 0,11 a 0,51, e usam de 36\% a 40\% de vetores de
+suporte. A penalização afastou os métodos das regiões inviáveis sem distorcer o ótimo. Na completa há um platô:
+soluções lineares com C de 11 a 52 e várias soluções RBF dão o mesmo F1 (0,986).
+
+\textbf{Variabilidade.} Na clima, o desvio-padrão de AG e PSO (cerca de 0,001) é um terço do da busca aleatória
+(0,003), e os IQR são 0,0003 e 0,0007, contra 0,0047 (boxplots no Apêndice~\ref{ap:parte2}). Os métodos
+guiados são mais \textbf{robustos}: entregam quase sempre a mesma qualidade, enquanto a busca aleatória depende
+da sorte. O CLONALG ficou no meio (IQR de 0,0034). Algumas execuções pararam num ótimo local com C baixo (de 8
+a 37) e $\gamma\approx 1$, com F1 de 0,903.
+
+\textbf{Esforço.} Todos os métodos usaram exatamente 200 avaliações, então a comparação por avaliações é justa.
+A busca aleatória foi a mais lenta (77~s por execução na clima, contra 47 a 57~s). Isso acontece porque ela
+continua sorteando regiões caras, com muitos vetores de suporte ou kernel linear com C alto. Os métodos guiados
+concentram as avaliações em regiões boas e mais baratas. O custo dos operadores é desprezível perto de treinar
+5 SVMs por avaliação. Os tempos servem para comparar os métodos entre si, mas não como tempo absoluto: as
+execuções rodaram em paralelo, disputando a CPU.
+
+\subsection{Discussão}
+
+\begin{itemize}
+  \item \textbf{Melhor método:} na instância difícil, o PSO teve a maior média e convergiu mais rápido, com o
+    AG muito próximo. Os dois superam a busca aleatória. Na completa, o problema é fácil demais para 200
+    avaliações e todos empatam.
+  \item \textbf{CLONALG:} foi o mais fraco dos três. O orçamento obrigou a usar $N=10$, e com isso 22 dos 24
+    candidatos de cada geração são clones de só 5 anticorpos. Quando uma execução encontra cedo o ótimo local
+    de C baixo, a clonagem concentra o esforço ali, e 2 anticorpos novos por geração raramente bastam para
+    sair. Também falta recombinação: o AG consegue juntar um bom C de um pai com um bom $\gamma$ de outro.
+    Uma população maior, ou mais anticorpos novos, são melhorias naturais. Não as testamos depois da rodada
+    oficial para não ajustar o método nas sementes de avaliação.
+  \item \textbf{Generalização:} no teste, as diferenças desaparecem. Na clima, o F1 médio no teste vai de
+    0,910 a 0,913, com desvios de 0,002 a 0,005. Melhorias de 0,003 na VC estão dentro do ruído de um teste
+    de 440 amostras. Na completa, a solução coincide com a da Parte~1 (SVM linear, F1 de teste 0,9886).
+  \item \textbf{Limitações:}
+    \begin{itemize}
+      \item 200 avaliações permitem só cerca de 10 gerações ou iterações;
+      \item a instância completa saturou;
+      \item 10 repetições dão pouco poder estatístico para diferenças de 0,001;
+      \item num espaço de 3 dimensões, a busca aleatória é uma referência forte;
+      \item os tempos foram medidos em paralelo.
+    \end{itemize}
+\end{itemize}
+
+% ---------------------------------------------------------------- 5
+\section{Conclusão}
+
+Na Parte~1, os cinco classificadores passaram de 0,97 de F1 macro numa base com classes bem separadas. Os
+ensembles foram os melhores: o Random Forest na VC (0,994) e o AdaBoost no teste (0,998). A vantagem depende
+de escolher bem a complexidade do modelo base, e ensembles mal configurados ficam abaixo da árvore única. A
+escolha que mais pesou foi o escalonamento no KNN: o min-max superou a padronização, porque reduz o peso de
+atributos pouco informativos na distância.
+
+Na Parte~2, a formulação com escala logarítmica, um kernel discreto decodificado de forma única e uma restrição
+de complexidade penalizada da mesma forma permitiu comparar três meta-heurísticas no mesmo problema. AG e PSO
+foram mais precisos e mais estáveis que a busca aleatória, e o PSO convergiu mais rápido. O CLONALG, limitado
+a uma população pequena pelo orçamento, ficou atrás. A calibração com sementes separadas corrigiu dois defeitos
+dele (normalização da afinidade e $\gamma$ ``adormecido''), mas mostrou que a adaptação de um método ao problema
+depende muito do orçamento.
+
+As principais limitações são a origem sintética da base, a saturação da instância completa e o orçamento curto.
+Como melhorias, propomos:
+\begin{itemize}
+  \item VC repetida e testes estatísticos na Parte~1;
+  \item orçamentos maiores e instâncias mais difíceis na Parte~2;
+  \item um CLONALG com população maior e mais diversidade;
+  \item incluir o custo de predição (número de vetores de suporte) como segundo objetivo, em vez de só uma
+    restrição.
+\end{itemize}
+
+% ---------------------------------------------------------------- 6
+\section{Reprodução}
+\label{sec:reproducao}
+
+Na raiz do repositório, com Python~3.12 (detalhes e tempos no \arq{README.md}):
+\begin{verbatim}
+python3 -m venv .venv && source .venv/bin/activate
+pip install -r requirements.txt
+python -m pytest                                # 33 testes
+python -m src.supervised.train_models           # Parte 1
+python -m src.optimization.experiment --jobs 8  # Parte 2
+cd reports && latexmk -pdf relatorio.tex        # este relatorio
+\end{verbatim}
+A EDA está em \arq{notebooks/eda.ipynb}. Sementes: 42 na divisão, nos folds e nos modelos da Parte~1; 1 a 10
+nas execuções da Parte~2; 101 a 120 na calibração do CLONALG.
+
+% ---------------------------------------------------------------- referencias
+\begin{thebibliography}{99}
+\small\setlength{\itemsep}{1pt}
+\bibitem{ingle2020} A. Ingle. \emph{Crop Recommendation Dataset}. Kaggle, 2020. Licença Apache 2.0.
+  \url{https://www.kaggle.com/datasets/atharvaingle/crop-recommendation-dataset}.
+\bibitem{bergstra2012} J. Bergstra, Y. Bengio. Random search for hyper-parameter optimization.
+  \emph{Journal of Machine Learning Research}, 13:281--305, 2012.
+\bibitem{breiman2001} L. Breiman. Random forests. \emph{Machine Learning}, 45(1):5--32, 2001.
+\bibitem{castro2002} L. N. de Castro, F. J. Von Zuben. Learning and optimization using the clonal selection
+  principle. \emph{IEEE Transactions on Evolutionary Computation}, 6(3):239--251, 2002.
+\bibitem{cortes1995} C. Cortes, V. Vapnik. Support-vector networks. \emph{Machine Learning}, 20(3):273--297, 1995.
+\bibitem{eshelman1993} L. J. Eshelman, J. D. Schaffer. Real-coded genetic algorithms and interval-schemata.
+  In \emph{Foundations of Genetic Algorithms 2}, p.~187--202, 1993.
+\bibitem{freund1997} Y. Freund, R. E. Schapire. A decision-theoretic generalization of on-line learning and an
+  application to boosting. \emph{Journal of Computer and System Sciences}, 55(1):119--139, 1997.
+\bibitem{hastie2009} T. Hastie, S. Rosset, J. Zhu, H. Zou. Multi-class AdaBoost. \emph{Statistics and Its
+  Interface}, 2(3):349--360, 2009.
+\bibitem{holm1979} S. Holm. A simple sequentially rejective multiple test procedure. \emph{Scandinavian Journal
+  of Statistics}, 6(2):65--70, 1979.
+\bibitem{kennedy1995} J. Kennedy, R. Eberhart. Particle swarm optimization. In \emph{Proceedings of ICNN'95},
+  v.~4, p.~1942--1948, 1995.
+\bibitem{mann1947} H. B. Mann, D. R. Whitney. On a test of whether one of two random variables is
+  stochastically larger than the other. \emph{Annals of Mathematical Statistics}, 18(1):50--60, 1947.
+\bibitem{pedregosa2011} F. Pedregosa et al. Scikit-learn: machine learning in Python. \emph{Journal of
+  Machine Learning Research}, 12:2825--2830, 2011.
+\bibitem{shi1998} Y. Shi, R. Eberhart. A modified particle swarm optimizer. In \emph{IEEE International
+  Conference on Evolutionary Computation}, p.~69--73, 1998.
+\end{thebibliography}
+
+% ---------------------------------------------------------------- apendices
+\clearpage
+\appendix
+\section{Análise exploratória}
+\label{ap:eda}
+
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=0.85\textwidth]{eda_histogramas.png}
+  \caption{Distribuição de cada atributo (2200 amostras). Unidades: N, P e K em razão no solo; temperatura
+  em °C; umidade em \%; chuva em mm.}
+\end{figure}
+
+\begin{figure}[H]
+  \centering
+  \begin{subfigure}{0.52\textwidth}
+    \includegraphics[width=\linewidth]{eda_perfil_culturas.png}
+    \caption{Média de cada atributo por cultura, em desvios-padrão da base.}
+  \end{subfigure}\hfill
+  \begin{subfigure}{0.45\textwidth}
+    \includegraphics[width=\linewidth]{eda_correlacao.png}
+    \caption{Correlação de Pearson entre os atributos.}
+    \vspace{1em}
+    \includegraphics[width=\linewidth]{eda_classes.png}
+    \caption{Amostras por cultura: 100 em cada uma das 22.}
+  \end{subfigure}
+  \caption{Perfil das culturas, correlação e distribuição do alvo.}
+\end{figure}
+
+\section{Parte 1: árvore e matrizes de confusão}
+\label{ap:parte1}
+
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=\textwidth]{parte1_arvore.png}
+  \caption{Três primeiros níveis da Árvore de Decisão escolhida (proporções do treino em cada nó). As regras
+  até a profundidade 4 estão em \arq{results/tables/arvore\_regras.txt}.}
+\end{figure}
+
+\begin{figure}[H]
+  \centering
+  \begin{subfigure}{0.49\textwidth}
+    \includegraphics[width=\linewidth]{parte1_confusao_arvore_de_decisao.png}
+    \caption{Árvore de Decisão (9 erros).}
+  \end{subfigure}\hfill
+  \begin{subfigure}{0.49\textwidth}
+    \includegraphics[width=\linewidth]{parte1_confusao_svm.png}
+    \caption{SVM (5 erros).}
+  \end{subfigure}
+  \begin{subfigure}{0.49\textwidth}
+    \includegraphics[width=\linewidth]{parte1_confusao_random_forest.png}
+    \caption{Random Forest (3 erros).}
+  \end{subfigure}\hfill
+  \begin{subfigure}{0.49\textwidth}
+    \includegraphics[width=\linewidth]{parte1_confusao_adaboost.png}
+    \caption{AdaBoost (1 erro).}
+  \end{subfigure}
+  \caption{Matrizes de confusão no conjunto de teste (contagens; 20 amostras por cultura). A do KNN está em
+  \arq{results/figures/parte1\_confusao\_knn.png}.}
+\end{figure}
+
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=0.62\textwidth]{parte1_importancias.png}
+  \caption{Importância dos atributos (redução média da impureza de Gini) na árvore e no Random Forest.}
+\end{figure}
+
+\section{Calibração do CLONALG}
+\label{ap:clonalg}
+
+Feita na instância clima, com as sementes 101 a 120 (nenhuma delas usada nos experimentos) e 200 avaliações.
+
+\begin{table}[H]
+\centering\small
+\setlength{\tabcolsep}{4pt}
+\begin{tabular}{@{}lcccc@{}}
+\toprule
+Variante & F1 final & DP & Pior & Com 100 aval. \\
+\midrule
+mín--máx, $\rho=3$, $\gamma$ herdado (versão inicial) & 0,8967 & 0,0230 & 0,8300 & 0,8802 \\
+mín--máx, $\rho=3$, novo $\gamma$                      & 0,8931 & 0,0271 & 0,8304 & 0,8836 \\
+ranking, $\rho=2$, $\gamma$ herdado                    & 0,9027 & 0,0171 & 0,8304 & 0,9007 \\
+\textbf{ranking, $\rho=2$, novo $\gamma$ (adotada)}    & \textbf{0,9064} & \textbf{0,0019} & \textbf{0,9027} & \textbf{0,9042} \\
+\bottomrule
+\end{tabular}
+\caption{Variantes do CLONALG na calibração. As execuções com 0,83 ficaram presas no kernel linear.}
+\end{table}
+
+\section{Parte 2: figuras complementares}
+\label{ap:parte2}
+
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=\textwidth]{convergencia_completa.png}
+  \caption{Instância completa: melhor fitness até cada avaliação (média $\pm$ 1 desvio-padrão). Todos os
+  métodos saturam perto de 0,986.}
+\end{figure}
+
+\begin{figure}[H]
+  \centering
+  \begin{subfigure}{0.49\textwidth}
+    \includegraphics[width=\linewidth]{boxplot_clima.png}
+    \caption{Instância clima.}
+  \end{subfigure}\hfill
+  \begin{subfigure}{0.49\textwidth}
+    \includegraphics[width=\linewidth]{boxplot_completa.png}
+    \caption{Instância completa.}
+  \end{subfigure}
+  \caption{Fitness final das 10 execuções de cada método.}
+\end{figure}
+
+\end{document}

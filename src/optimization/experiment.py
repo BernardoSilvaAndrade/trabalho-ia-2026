@@ -8,6 +8,7 @@ Cada execucao e gravada em results/runs/*.json; rodar de novo reaproveita o que 
 import argparse
 import itertools
 import json
+import os
 import platform
 import sys
 import time
@@ -169,22 +170,36 @@ def _salvar_tabela(df, base):
     Path(f"{base}.md").write_text(para_markdown(df))
 
 
-def figura_convergencia(runs, instancia, destino):
-    """Curva media do melhor fitness ate a avaliacao i, com faixa de 1 desvio-padrao."""
-    fig, ax = plt.subplots(figsize=(7, 4.2))
+def figura_convergencia(runs, instancia, destino, inicio_zoom=20):
+    """Curva media do melhor fitness ate a avaliacao i, com faixa de 1 desvio-padrao.
+
+    Painel da esquerda: execucao inteira. Painel da direita: a partir da avaliacao
+    `inicio_zoom`, com o eixo y ampliado, onde as diferencas entre metodos aparecem.
+    """
+    fig, (ax, zoom) = plt.subplots(1, 2, figsize=(12, 4.4))
+    medias = []
     for metodo in dict.fromkeys(r["metodo"] for r in runs):
         h = np.array([r["historico"] for r in runs if r["metodo"] == metodo])
         media, desvio = h.mean(axis=0), h.std(axis=0)
         x = np.arange(1, h.shape[1] + 1)
         estilo, marcador = ESTILOS[metodo]
-        ax.plot(x, media, estilo, marker=marcador, markevery=max(1, len(x) // 8), ms=5,
-                label=f"{metodo} (n={len(h)})")
-        ax.fill_between(x, media - desvio, media + desvio, alpha=0.12)
+        for eixo in (ax, zoom):
+            eixo.plot(x, media, estilo, marker=marcador, markevery=max(1, len(x) // 8), ms=5,
+                      label=f"{metodo} (n={len(h)})")
+            eixo.fill_between(x, media - desvio, media + desvio, alpha=0.12)
+        medias.append(media[inicio_zoom - 1:])
     ax.set_title(f"Convergência na instância {instancia}")
-    ax.set_xlabel("Avaliações da função objetivo")
-    ax.set_ylabel("Melhor fitness (F1 macro − violação)")
-    ax.grid(alpha=0.3)
-    ax.legend(loc="lower right")
+    validos = np.concatenate(medias) if medias and len(medias[0]) else None
+    if validos is not None:
+        margem = 0.15 * (validos.max() - validos.min() + 1e-4)
+        zoom.set_xlim(inicio_zoom, len(x))
+        zoom.set_ylim(validos.min() - margem, validos.max() + margem)
+    zoom.set_title(f"Detalhe a partir da avaliação {inicio_zoom}")
+    for eixo in (ax, zoom):
+        eixo.set_xlabel("Avaliações da função objetivo")
+        eixo.set_ylabel("Melhor fitness (F1 macro − violação)")
+        eixo.grid(alpha=0.3)
+    zoom.legend(loc="lower right")
     fig.tight_layout()
     fig.savefig(destino, dpi=200)
     plt.close(fig)
@@ -195,6 +210,7 @@ def figura_boxplot(df, instancia, destino):
     fig, ax = plt.subplots(figsize=(6, 4))
     ax.boxplot([df.loc[df["metodo"] == m, "fitness"] for m in metodos], tick_labels=metodos)
     ax.set_title(f"Fitness final por método na instância {instancia}")
+    ax.set_xlabel("Método")
     ax.set_ylabel("Fitness final (F1 macro − violação)")
     ax.grid(axis="y", alpha=0.3)
     fig.tight_layout()
@@ -202,11 +218,23 @@ def figura_boxplot(df, instancia, destino):
     plt.close(fig)
 
 
-def registrar_ambiente(pasta):
+def _cpu():
+    """Modelo do processador (Linux le de /proc/cpuinfo; outros sistemas, do platform)."""
+    try:
+        for linha in Path("/proc/cpuinfo").read_text().splitlines():
+            if linha.startswith("model name"):
+                return linha.split(":", 1)[1].strip()
+    except OSError:
+        pass
+    return platform.processor() or platform.machine()
+
+
+def registrar_ambiente(pasta, jobs=1):
     """Grava hardware e versoes (o enunciado pede para relatar o ambiente)."""
     texto = "\n".join([
         f"data: {time.strftime('%Y-%m-%d %H:%M:%S')}", f"sistema: {platform.platform()}",
-        f"processador: {platform.processor() or platform.machine()}",
+        f"processador: {_cpu()} ({os.cpu_count()} threads)",
+        f"execucoes em paralelo (--jobs): {jobs}",
         f"python: {sys.version.split()[0]}", f"numpy: {np.__version__}",
         f"scipy: {scipy.__version__}", f"scikit-learn: {sklearn.__version__}",
         f"pandas: {pd.__version__}", f"matplotlib: {matplotlib.__version__}",
@@ -246,7 +274,7 @@ def main(argv=None):
     sementes = a.sementes or ([1] if a.rapido else SEMENTES)
     pasta = Path(__file__).resolve().parents[2] / ("results_rapido" if a.rapido else "results")
     pasta.mkdir(exist_ok=True)
-    registrar_ambiente(pasta)
+    registrar_ambiente(pasta, a.jobs)
 
     tarefas = [(i, m, s) for i in a.instancias for m in a.metodos for s in sementes]
     saidas = Parallel(n_jobs=a.jobs)(
@@ -261,4 +289,7 @@ def main(argv=None):
 
 
 if __name__ == "__main__":
-    main()
+    # Com "python -m", este arquivo vira o modulo __main__, que os processos do joblib
+    # (--jobs > 1) nao conseguem importar. Chamamos main pelo nome real do modulo.
+    from src.optimization.experiment import main as _main
+    _main()

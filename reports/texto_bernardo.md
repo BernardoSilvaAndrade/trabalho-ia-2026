@@ -179,17 +179,21 @@ Os demais parâmetros (N = 10, 5 selecionados, β = 1, passo de 0,25 da largura,
 
 Um teste a mais roda 12 avaliações no SVM de verdade.
 
-**Resultado preliminar** (sementes oficiais 1 a 10; os números definitivos, com tempos medidos sem concorrência, estão nas tabelas de `experiment.py`). Todas as 20 execuções terminaram com soluções viáveis.
+**Resultados na rodada oficial** (sementes 1 a 10, 200 avaliações; comparação completa com AG e PSO na seção 4). Todas as 20 execuções do CLONALG terminaram com soluções viáveis.
 
 | Instância | Método | Melhor | Média ± DP | Pior | Kernel encontrado |
 |---|---|---|---|---|---|
 | completa | CLONALG | 0,9868 | 0,9863 ± 0,0003 | 0,9857 | linear (8), RBF (2) |
-| completa | busca aleatória | 0,9868 | 0,9862 ± 0,0003 | 0,9857 | — |
+| completa | busca aleatória | 0,9868 | 0,9863 ± 0,0004 | 0,9857 | linear (5), RBF (5) |
 | clima | CLONALG | 0,9084 | 0,9053 ± 0,0019 | 0,9033 | RBF (10) |
-| clima | busca aleatória | 0,9052 | 0,9023 ± 0,0017 | 0,8999 | — |
+| clima | busca aleatória | 0,9078 | 0,9036 ± 0,0029 | 0,8998 | RBF (10) |
 
-- **Instância completa:** o F1 satura perto de 0,986, e o CLONALG empata com a busca aleatória. Várias combinações chegam ao mesmo F1: kernel linear com C entre 11 e 52 (8 execuções) ou RBF com C entre 730 e 1000 e gamma ≈ 0,003 (2 execuções). Por isso não há o que otimizar além do que a busca aleatória já encontra.
-- **Instância clima:** o problema é mais difícil. O CLONALG supera a busca aleatória na média (+0,003), na melhor execução e até na pior: a pior execução do CLONALG (0,9033) fica acima da média da aleatória (0,9023). Todas as execuções escolheram o kernel RBF. As melhores (F1 de 0,906 a 0,908) usam C alto (de 230 a 1000) e gamma de 0,12 a 0,27, com 36% a 39% de vetores de suporte. As piores (0,903) ficaram em C baixo (de 8 a 37) e gamma perto de 1, mais próximas do limite de 50% (de 43% a 47%). A restrição, portanto, não está apertada no ótimo, mas elimina boa parte do espaço: RBF com gamma alto e C baixo usa quase todo o treino como vetores de suporte.
-- **Convergência:** com 50 avaliações, CLONALG e busca aleatória empatam (0,897). A vantagem aparece depois que a hipermutação passa a refinar os melhores anticorpos (0,904 contra 0,901 com 100 avaliações).
+- **Instância completa:** o F1 satura perto de 0,986, e o CLONALG empata com a busca aleatória e com os outros métodos. Várias combinações chegam ao mesmo F1: kernel linear com C entre 11 e 52 (8 execuções) ou RBF com C entre 730 e 1000 e gamma ≈ 0,003 (2 execuções).
+- **Instância clima:** a média do CLONALG (0,9053) fica acima da busca aleatória (0,9036), com desvio menor (0,0019 contra 0,0029), mas a diferença **não é estatisticamente significativa** (Mann-Whitney com Holm, p = 0,28). O CLONALG também ficou abaixo do AG (0,9067) e do PSO (0,9073).
+  - As melhores execuções (F1 de 0,906 a 0,908) usam C alto (de 230 a 1000) e gamma de 0,12 a 0,27, com 36% a 39% de vetores de suporte. É a mesma região encontrada pelo AG e pelo PSO.
+  - As piores (0,903) ficaram presas num ótimo local com C baixo (de 8 a 37) e gamma perto de 1, mais perto do limite de 50% de vetores de suporte (de 43% a 47%).
+- **Convergência:** o CLONALG começa atrás, porque tem 10 anticorpos iniciais contra 20 indivíduos dos outros métodos. Ele alcança a busca aleatória perto de 70 avaliações e melhora pouco depois de 100.
 
-O ganho é pequeno em valor absoluto. Num orçamento de 200 avaliações, porém, o desvio-padrão de cerca de 0,002 indica que a diferença é consistente entre as sementes.
+**Por que o CLONALG ficou atrás do AG e do PSO.** O orçamento pequeno obrigou a usar uma população de 10. Com isso, 22 dos 24 candidatos de cada geração são clones de só 5 anticorpos. Quando uma execução encontra cedo o ótimo local de C baixo, a clonagem concentra o esforço ali, e os 2 anticorpos aleatórios por geração raramente bastam para sair. O CLONALG também não tem recombinação: o AG consegue juntar um bom C de um pai com um bom gamma de outro. A calibração corrigiu o travamento no kernel linear, mas não esse ótimo local dentro do RBF.
+
+Duas melhorias naturais seriam uma população maior ou mais anticorpos aleatórios por geração (por exemplo, N = 20 e d = 4). Não as testamos depois da rodada oficial para não ajustar o método nas sementes de avaliação.

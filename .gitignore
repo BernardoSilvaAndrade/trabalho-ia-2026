@@ -6,3 +6,15 @@ __pycache__/
 # Enunciado do professor: fica so na maquina local
 docs/*.pdf
 
+
+# Saida do teste curto (--rapido)
+results_rapido/
+
+# Arquivos auxiliares do LaTeX
+reports/*.aux
+reports/*.log
+reports/*.out
+reports/*.fls
+reports/*.fdb_latexmk
+reports/*.toc
+reports/*.synctex.gz
